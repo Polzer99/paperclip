@@ -26,7 +26,7 @@ import type {
   PluginIssueOrchestrationSummary,
   PluginExecutionWorkspaceMetadata,
 } from "@paperclipai/plugin-sdk";
-import type { CreateIssueThreadInteraction, InviteJoinType, IssueDocumentSummary, PermissionKey, PrincipalType } from "@paperclipai/shared";
+import type { CreateIssueThreadInteraction, InviteJoinType, IssueDocumentSummary, PermissionKey, PluginStateScopeKind, PrincipalType } from "@paperclipai/shared";
 import { pluginOperationIssueOriginKind } from "@paperclipai/shared";
 import { companyService } from "./companies.js";
 import { agentService } from "./agents.js";
@@ -89,6 +89,10 @@ const DNS_LOOKUP_TIMEOUT_MS = 5_000;
 /** Only these protocols are allowed for plugin HTTP requests. */
 const ALLOWED_PROTOCOLS = new Set(["http:", "https:"]);
 const TELEMETRY_EVENT_NAME_REGEX = /^[a-z0-9][a-z0-9_-]*$/;
+
+function asPluginStateScopeKind(scopeKind: string): PluginStateScopeKind {
+  return scopeKind as PluginStateScopeKind;
+}
 
 /**
  * Check if an IP address is in a private/reserved range (RFC 1918, loopback,
@@ -1155,14 +1159,14 @@ export function buildHostServices(
 
     state: {
       async get(params) {
-        return stateStore.get(pluginId, params.scopeKind as any, params.stateKey, {
+        return stateStore.get(pluginId, asPluginStateScopeKind(params.scopeKind), params.stateKey, {
           scopeId: params.scopeId,
           namespace: params.namespace,
         });
       },
       async set(params) {
         await stateStore.set(pluginId, {
-          scopeKind: params.scopeKind as any,
+          scopeKind: asPluginStateScopeKind(params.scopeKind),
           scopeId: params.scopeId,
           namespace: params.namespace,
           stateKey: params.stateKey,
@@ -1170,7 +1174,7 @@ export function buildHostServices(
         });
       },
       async delete(params) {
-        await stateStore.delete(pluginId, params.scopeKind as any, params.stateKey, {
+        await stateStore.delete(pluginId, asPluginStateScopeKind(params.scopeKind), params.stateKey, {
           scopeId: params.scopeId,
           namespace: params.namespace,
         });

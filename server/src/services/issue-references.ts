@@ -25,6 +25,22 @@ const SOURCE_KIND_ORDER: Record<IssueReferenceSourceKind, number> = {
   comment: 3,
 };
 
+type DbTransaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
+type DbOrTx = Db | DbTransaction;
+type RelatedWorkRow = {
+  relatedIssueId: string;
+  relatedIssueIdentifier: string | null;
+  relatedIssueTitle: string;
+  relatedIssueStatus: IssueRelationIssueSummary["status"];
+  relatedIssuePriority: IssueRelationIssueSummary["priority"];
+  relatedIssueAssigneeAgentId: string | null;
+  relatedIssueAssigneeUserId: string | null;
+  sourceKind: IssueReferenceSourceKind;
+  sourceRecordId: string | null;
+  documentKey: string | null;
+  matchedText: string | null;
+};
+
 function sourceLabel(kind: IssueReferenceSourceKind, documentKey: string | null): string {
   if (kind === "document") return documentKey?.trim() || "document";
   return kind;
@@ -123,7 +139,7 @@ export function issueReferenceService(db: Db) {
       documentKey: string | null;
       text: string | null | undefined;
     },
-    dbOrTx: any = db,
+    dbOrTx: DbOrTx = db,
   ) {
     const matches = extractIssueReferenceMatches(input.text ?? "");
     const identifiers = matches.map((match) => match.identifier);
@@ -174,7 +190,7 @@ export function issueReferenceService(db: Db) {
     }
   }
 
-  async function issueById(issueId: string, dbOrTx: any = db) {
+  async function issueById(issueId: string, dbOrTx: DbOrTx = db) {
     return dbOrTx
       .select({
         id: issues.id,
@@ -187,8 +203,8 @@ export function issueReferenceService(db: Db) {
       .then((rows: Array<{ id: string; companyId: string; title: string; description: string | null }>) => rows[0] ?? null);
   }
 
-  async function syncIssue(issueId: string, dbOrTx: any = db) {
-    const runSync = async (tx: any) => {
+  async function syncIssue(issueId: string, dbOrTx: DbOrTx = db) {
+    const runSync = async (tx: DbTransaction) => {
       const issue = await issueById(issueId, tx);
       if (!issue) throw notFound("Issue not found");
 
@@ -211,10 +227,10 @@ export function issueReferenceService(db: Db) {
       }, tx);
     };
 
-    return dbOrTx === db ? db.transaction(runSync) : runSync(dbOrTx);
+    return dbOrTx === db ? db.transaction(runSync) : runSync(dbOrTx as DbTransaction);
   }
 
-  async function syncComment(commentId: string, dbOrTx: any = db) {
+  async function syncComment(commentId: string, dbOrTx: DbOrTx = db) {
     const comment = await dbOrTx
       .select({
         id: issueComments.id,
@@ -238,7 +254,7 @@ export function issueReferenceService(db: Db) {
     }, dbOrTx);
   }
 
-  async function syncAnnotationComment(commentId: string, dbOrTx: any = db) {
+  async function syncAnnotationComment(commentId: string, dbOrTx: DbOrTx = db) {
     const comment = await dbOrTx
       .select({
         id: documentAnnotationComments.id,
@@ -261,7 +277,7 @@ export function issueReferenceService(db: Db) {
     }, dbOrTx);
   }
 
-  async function syncDocument(documentId: string, dbOrTx: any = db) {
+  async function syncDocument(documentId: string, dbOrTx: DbOrTx = db) {
     const document = await dbOrTx
       .select({
         documentId: documents.id,
@@ -292,19 +308,19 @@ export function issueReferenceService(db: Db) {
     }, dbOrTx);
   }
 
-  async function deleteDocumentSource(documentId: string, dbOrTx: any = db) {
+  async function deleteDocumentSource(documentId: string, dbOrTx: DbOrTx = db) {
     await dbOrTx
       .delete(issueReferenceMentions)
       .where(and(eq(issueReferenceMentions.sourceKind, "document"), eq(issueReferenceMentions.sourceRecordId, documentId)));
   }
 
-  async function deleteCommentSource(commentId: string, dbOrTx: any = db) {
+  async function deleteCommentSource(commentId: string, dbOrTx: DbOrTx = db) {
     await dbOrTx
       .delete(issueReferenceMentions)
       .where(and(eq(issueReferenceMentions.sourceKind, "comment"), eq(issueReferenceMentions.sourceRecordId, commentId)));
   }
 
-  async function syncAllForIssue(issueId: string, dbOrTx: any = db) {
+  async function syncAllForIssue(issueId: string, dbOrTx: DbOrTx = db) {
     const issue = await issueById(issueId, dbOrTx);
     if (!issue) throw notFound("Issue not found");
 
@@ -330,7 +346,7 @@ export function issueReferenceService(db: Db) {
     }
   }
 
-  async function syncAllForCompany(companyId: string, dbOrTx: any = db) {
+  async function syncAllForCompany(companyId: string, dbOrTx: DbOrTx = db) {
     const issueRows = await dbOrTx
       .select({ id: issues.id })
       .from(issues)
@@ -342,7 +358,7 @@ export function issueReferenceService(db: Db) {
     }
   }
 
-  async function listIssueReferenceSummary(issueId: string, dbOrTx: any = db): Promise<IssueRelatedWorkSummary> {
+  async function listIssueReferenceSummary(issueId: string, dbOrTx: DbOrTx = db): Promise<IssueRelatedWorkSummary> {
       const issue = await issueById(issueId, dbOrTx);
       if (!issue) throw notFound("Issue not found");
 
@@ -389,19 +405,7 @@ export function issueReferenceService(db: Db) {
           )),
       ]);
 
-      const mapRows = (rows: Array<{
-        relatedIssueId: string;
-        relatedIssueIdentifier: string | null;
-        relatedIssueTitle: string;
-        relatedIssueStatus: IssueRelationIssueSummary["status"];
-        relatedIssuePriority: IssueRelationIssueSummary["priority"];
-        relatedIssueAssigneeAgentId: string | null;
-        relatedIssueAssigneeUserId: string | null;
-        sourceKind: IssueReferenceSourceKind;
-        sourceRecordId: string | null;
-        documentKey: string | null;
-        matchedText: string | null;
-      }>) => {
+      const mapRows = (rows: RelatedWorkRow[]) => {
         const grouped = new Map<string, IssueRelatedWorkItem>();
         for (const row of rows) {
           const existing = grouped.get(row.relatedIssueId) ?? {
@@ -425,8 +429,8 @@ export function issueReferenceService(db: Db) {
       };
 
       return {
-        outbound: mapRows(outboundRows),
-        inbound: mapRows(inboundRows),
+        outbound: mapRows(outboundRows as RelatedWorkRow[]),
+        inbound: mapRows(inboundRows as RelatedWorkRow[]),
       };
   }
 

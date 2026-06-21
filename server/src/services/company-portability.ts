@@ -146,6 +146,13 @@ function resolveSkillConflictStrategy(mode: ImportMode, collisionStrategy: Compa
   return collisionStrategy === "skip" ? "skip" as const : "rename" as const;
 }
 
+function isOneOf<const T extends readonly string[]>(
+  values: T,
+  value: string | null | undefined,
+): value is T[number] {
+  return typeof value === "string" && (values as readonly string[]).includes(value);
+}
+
 function collectAgentSafeImportPolicyErrors(
   manifest: CompanyPortabilityManifest,
   include: CompanyPortabilityInclude,
@@ -1395,15 +1402,15 @@ function resolvePortableRoutineDefinition(
       triggers: [] as CompanyPortabilityIssueRoutineTriggerManifestEntry[],
     };
 
-  if (routine.concurrencyPolicy && !ROUTINE_CONCURRENCY_POLICIES.includes(routine.concurrencyPolicy as any)) {
+  if (routine.concurrencyPolicy && !isOneOf(ROUTINE_CONCURRENCY_POLICIES, routine.concurrencyPolicy)) {
     errors.push(`Recurring task ${issue.slug} uses unsupported routine concurrencyPolicy "${routine.concurrencyPolicy}".`);
   }
-  if (routine.catchUpPolicy && !ROUTINE_CATCH_UP_POLICIES.includes(routine.catchUpPolicy as any)) {
+  if (routine.catchUpPolicy && !isOneOf(ROUTINE_CATCH_UP_POLICIES, routine.catchUpPolicy)) {
     errors.push(`Recurring task ${issue.slug} uses unsupported routine catchUpPolicy "${routine.catchUpPolicy}".`);
   }
 
   for (const trigger of routine.triggers) {
-    if (!ROUTINE_TRIGGER_KINDS.includes(trigger.kind as any)) {
+    if (!isOneOf(ROUTINE_TRIGGER_KINDS, trigger.kind)) {
       errors.push(`Recurring task ${issue.slug} uses unsupported trigger kind "${trigger.kind}".`);
       continue;
     }
@@ -1418,7 +1425,7 @@ function resolvePortableRoutineDefinition(
       }
       continue;
     }
-    if (trigger.kind === "webhook" && trigger.signingMode && !ROUTINE_TRIGGER_SIGNING_MODES.includes(trigger.signingMode as any)) {
+    if (trigger.kind === "webhook" && trigger.signingMode && !isOneOf(ROUTINE_TRIGGER_SIGNING_MODES, trigger.signingMode)) {
       errors.push(`Recurring task ${issue.slug} uses unsupported webhook signingMode "${trigger.signingMode}".`);
     }
   }
@@ -4723,7 +4730,7 @@ export function companyPortabilityService(db: Db, storage?: StorageService) {
             targetDate: manifestProject.targetDate,
             color: manifestProject.color,
             icon: normalizeProjectIconName(manifestProject.icon),
-            status: manifestProject.status && PROJECT_STATUSES.includes(manifestProject.status as any)
+            status: manifestProject.status && isOneOf(PROJECT_STATUSES, manifestProject.status)
               ? manifestProject.status as typeof PROJECT_STATUSES[number]
               : "backlog",
             env: normalizedProjectEnv,
@@ -4858,18 +4865,18 @@ export function companyPortabilityService(db: Db, storage?: StorageService) {
               title: manifestIssue.title,
               description,
               assigneeAgentId,
-              priority: manifestIssue.priority && ISSUE_PRIORITIES.includes(manifestIssue.priority as any)
+              priority: manifestIssue.priority && isOneOf(ISSUE_PRIORITIES, manifestIssue.priority)
                 ? manifestIssue.priority as typeof ISSUE_PRIORITIES[number]
                 : "medium",
-              status: manifestIssue.status && ROUTINE_STATUSES.includes(manifestIssue.status as any)
+              status: manifestIssue.status && isOneOf(ROUTINE_STATUSES, manifestIssue.status)
                 ? manifestIssue.status as typeof ROUTINE_STATUSES[number]
                 : "active",
               concurrencyPolicy:
-                routineDefinition.concurrencyPolicy && ROUTINE_CONCURRENCY_POLICIES.includes(routineDefinition.concurrencyPolicy as any)
+                routineDefinition.concurrencyPolicy && isOneOf(ROUTINE_CONCURRENCY_POLICIES, routineDefinition.concurrencyPolicy)
                   ? routineDefinition.concurrencyPolicy as typeof ROUTINE_CONCURRENCY_POLICIES[number]
                   : "coalesce_if_active",
               catchUpPolicy:
-                routineDefinition.catchUpPolicy && ROUTINE_CATCH_UP_POLICIES.includes(routineDefinition.catchUpPolicy as any)
+                routineDefinition.catchUpPolicy && isOneOf(ROUTINE_CATCH_UP_POLICIES, routineDefinition.catchUpPolicy)
                   ? routineDefinition.catchUpPolicy as typeof ROUTINE_CATCH_UP_POLICIES[number]
                   : "skip_missed",
               variables: routineDefinition.variables ?? [],
@@ -4897,7 +4904,7 @@ export function companyPortabilityService(db: Db, storage?: StorageService) {
                   label: trigger.label,
                   enabled: trigger.enabled,
                   signingMode:
-                    trigger.signingMode && ROUTINE_TRIGGER_SIGNING_MODES.includes(trigger.signingMode as any)
+                    trigger.signingMode && isOneOf(ROUTINE_TRIGGER_SIGNING_MODES, trigger.signingMode)
                       ? trigger.signingMode as typeof ROUTINE_TRIGGER_SIGNING_MODES[number]
                       : "bearer",
                   replayWindowSec: trigger.replayWindowSec ?? 300,
@@ -4918,7 +4925,7 @@ export function companyPortabilityService(db: Db, storage?: StorageService) {
             }
             continue;
           }
-          let issueStatus = manifestIssue.status && ISSUE_STATUSES.includes(manifestIssue.status as any)
+          let issueStatus = manifestIssue.status && isOneOf(ISSUE_STATUSES, manifestIssue.status)
             ? manifestIssue.status as typeof ISSUE_STATUSES[number]
             : "backlog";
           if (!assigneeAgentId && issueStatus === "in_progress") {
@@ -4932,7 +4939,7 @@ export function companyPortabilityService(db: Db, storage?: StorageService) {
             description,
             assigneeAgentId,
             status: issueStatus,
-            priority: manifestIssue.priority && ISSUE_PRIORITIES.includes(manifestIssue.priority as any)
+            priority: manifestIssue.priority && isOneOf(ISSUE_PRIORITIES, manifestIssue.priority)
               ? manifestIssue.priority as typeof ISSUE_PRIORITIES[number]
               : "medium",
             billingCode: manifestIssue.billingCode,
