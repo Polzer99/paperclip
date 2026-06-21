@@ -87,6 +87,9 @@ import {
 } from "./recovery/origins.js";
 import { classifyIssueGraphLiveness, type IssueLivenessFinding } from "./recovery/issue-graph-liveness.js";
 
+type DbTransaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
+type DbOrTx = Db | DbTransaction;
+
 const ALL_ISSUE_STATUSES = ["backlog", "todo", "in_progress", "in_review", "blocked", "done", "cancelled"];
 const MAX_ISSUE_COMMENT_PAGE_LIMIT = 500;
 export const ISSUE_LIST_DEFAULT_LIMIT = 500;
@@ -1118,7 +1121,7 @@ function issueListOrderBy(
   ];
 }
 
-async function labelMapForIssues(dbOrTx: any, issueIds: string[]): Promise<Map<string, IssueLabelRow[]>> {
+async function labelMapForIssues(dbOrTx: DbOrTx, issueIds: string[]): Promise<Map<string, IssueLabelRow[]>> {
   const map = new Map<string, IssueLabelRow[]>();
   if (issueIds.length === 0) return map;
   for (const issueIdChunk of chunkList(issueIds, ISSUE_LIST_RELATED_QUERY_CHUNK_SIZE)) {
@@ -1141,7 +1144,7 @@ async function labelMapForIssues(dbOrTx: any, issueIds: string[]): Promise<Map<s
   return map;
 }
 
-async function withIssueLabels(dbOrTx: any, rows: IssueRow[]): Promise<IssueWithLabels[]> {
+async function withIssueLabels(dbOrTx: DbOrTx, rows: IssueRow[]): Promise<IssueWithLabels[]> {
   if (rows.length === 0) return [];
   const labelsByIssueId = await labelMapForIssues(dbOrTx, rows.map((row) => row.id));
   return rows.map((row) => {
@@ -1245,7 +1248,7 @@ type IssueBlockerAttentionAgentRow = {
 };
 
 async function activeRunMapForIssues(
-  dbOrTx: any,
+  dbOrTx: DbOrTx,
   issueRows: IssueWithLabels[],
 ): Promise<Map<string, IssueActiveRunRow>> {
   const map = new Map<string, IssueActiveRunRow>();
@@ -1427,7 +1430,7 @@ function readProductivityReviewStreak(value: unknown): number | null {
 }
 
 async function listIssueProductivityReviewMap(
-  dbOrTx: any,
+  dbOrTx: DbOrTx,
   companyId: string,
   sourceIssueIds: string[],
 ): Promise<Map<string, IssueProductivityReview>> {
@@ -1525,7 +1528,7 @@ async function listIssueProductivityReviewMap(
 }
 
 async function listIssueBlockerAttentionMap(
-  dbOrTx: any,
+  dbOrTx: DbOrTx,
   companyId: string,
   issueRows: IssueBlockerAttentionInputNode[],
 ): Promise<Map<string, IssueBlockerAttention>> {
@@ -1977,7 +1980,7 @@ function withActiveRuns(
 }
 
 async function userCommentStatsForIssues(
-  dbOrTx: any,
+  dbOrTx: DbOrTx,
   companyId: string,
   userId: string,
   issueIds: string[],
@@ -2013,7 +2016,7 @@ async function userCommentStatsForIssues(
 }
 
 async function userReadStatsForIssues(
-  dbOrTx: any,
+  dbOrTx: DbOrTx,
   companyId: string,
   userId: string,
   issueIds: string[],
@@ -2039,7 +2042,7 @@ async function userReadStatsForIssues(
 }
 
 async function lastActivityStatsForIssues(
-  dbOrTx: any,
+  dbOrTx: DbOrTx,
   companyId: string,
   issueIds: string[],
 ): Promise<IssueLastActivityStat[]> {
@@ -2102,7 +2105,7 @@ async function lastActivityStatsForIssues(
 }
 
 async function blockedByMapForIssues(
-  dbOrTx: any,
+  dbOrTx: DbOrTx,
   companyId: string,
   issueIds: string[],
 ): Promise<Map<string, IssueRelationIssueSummary[]>> {
@@ -2303,7 +2306,7 @@ function readSuccessfulRunHandoffFromActivity(row: {
 }
 
 async function listSuccessfulRunHandoffMapForIssues(
-  dbOrTx: any,
+  dbOrTx: DbOrTx,
   companyId: string,
   issueIds: string[],
 ): Promise<Map<string, SuccessfulRunHandoffState>> {
@@ -2462,7 +2465,7 @@ function compareBlockedInboxRows(
 }
 
 async function listIssueBlockedInboxAttentionMap(
-  dbOrTx: any,
+  dbOrTx: DbOrTx,
   companyId: string,
   issueRows: BlockedInboxIssueRow[],
 ): Promise<Map<string, IssueBlockedInboxAttention>> {
@@ -2880,7 +2883,7 @@ function assertValidAssigneeAgentFilter(assigneeAgentFilter: string | null | und
 }
 
 async function blockedInboxIssueConditions(
-  dbOrTx: any,
+  dbOrTx: DbOrTx,
   companyId: string,
   filters?: IssueFilters,
 ) {
@@ -2962,7 +2965,7 @@ async function blockedInboxIssueConditions(
 }
 
 async function listBlockedInboxIssues(
-  dbOrTx: any,
+  dbOrTx: DbOrTx,
   companyId: string,
   filters?: IssueFilters,
 ): Promise<Array<IssueWithLabelsAndRun & {
@@ -2982,7 +2985,7 @@ async function listBlockedInboxIssues(
     .from(issues)
     .where(and(...conditions))
     .orderBy(desc(issueCanonicalLastActivityAtExpr(companyId)), desc(issues.updatedAt), desc(issues.id)))
-    .map((row: any) => ({
+    .map((row: IssueRow) => ({
       ...row,
       description: decodeDatabaseTextPreview(row.description, ISSUE_LIST_DESCRIPTION_MAX_CHARS),
     }));
@@ -3075,7 +3078,7 @@ async function listBlockedInboxIssues(
   return limit === undefined ? enriched.slice(offset) : enriched.slice(offset, offset + limit);
 }
 
-async function countBlockedInboxIssues(dbOrTx: any, companyId: string, filters?: IssueFilters): Promise<number> {
+async function countBlockedInboxIssues(dbOrTx: DbOrTx, companyId: string, filters?: IssueFilters): Promise<number> {
   const { conditions } = await blockedInboxIssueConditions(dbOrTx, companyId, filters);
   const rows = (await dbOrTx
     .select()
@@ -3471,7 +3474,7 @@ export function issueService(db: Db) {
     return workspace;
   }
 
-  async function assertValidLabelIds(companyId: string, labelIds: string[], dbOrTx: any = db) {
+  async function assertValidLabelIds(companyId: string, labelIds: string[], dbOrTx: DbOrTx = db) {
     if (labelIds.length === 0) return;
     const existing = await dbOrTx
       .select({ id: labels.id })
@@ -3486,7 +3489,7 @@ export function issueService(db: Db) {
     issueId: string,
     companyId: string,
     labelIds: string[],
-    dbOrTx: any = db,
+    dbOrTx: DbOrTx = db,
   ) {
     const deduped = [...new Set(labelIds)];
     await assertValidLabelIds(companyId, deduped, dbOrTx);
@@ -3626,7 +3629,7 @@ export function issueService(db: Db) {
     companyId: string,
     blockedByIssueIds: string[],
     actor: { agentId?: string | null; userId?: string | null } = {},
-    dbOrTx: any = db,
+    dbOrTx: DbOrTx = db,
   ) {
     const deduped = [...new Set(blockedByIssueIds)];
     if (deduped.some((candidate) => candidate === issueId)) {
@@ -3668,7 +3671,7 @@ export function issueService(db: Db) {
         companyId,
         issueId: blockerIssueId,
         relatedIssueId: issueId,
-        type: "blocks",
+        type: "blocks" as const,
         createdByAgentId: actor.agentId ?? null,
         createdByUserId: actor.userId ?? null,
       })),
@@ -4362,7 +4365,7 @@ export function issueService(db: Db) {
       return relations.get(issueId) ?? { blockedBy: [], blocks: [] };
     },
 
-    getDependencyReadiness: async (issueId: string, dbOrTx: any = db) => {
+    getDependencyReadiness: async (issueId: string, dbOrTx: DbOrTx = db) => {
       const issue = await dbOrTx
         .select({ id: issues.id, companyId: issues.companyId })
         .from(issues)
@@ -4373,14 +4376,14 @@ export function issueService(db: Db) {
       return readiness.get(issueId) ?? createIssueDependencyReadiness(issueId);
     },
 
-    listDependencyReadiness: async (companyId: string, issueIds: string[], dbOrTx: any = db) => {
+    listDependencyReadiness: async (companyId: string, issueIds: string[], dbOrTx: DbOrTx = db) => {
       return listIssueDependencyReadinessMap(dbOrTx, companyId, issueIds);
     },
 
     listBlockerAttention: async (
       companyId: string,
       issueRows: IssueBlockerAttentionInputNode[],
-      dbOrTx: any = db,
+      dbOrTx: DbOrTx = db,
     ) => {
       return listIssueBlockerAttentionMap(dbOrTx, companyId, issueRows);
     },
@@ -4388,7 +4391,7 @@ export function issueService(db: Db) {
     listProductivityReviews: async (
       companyId: string,
       sourceIssueIds: string[],
-      dbOrTx: any = db,
+      dbOrTx: DbOrTx = db,
     ) => {
       return listIssueProductivityReviewMap(dbOrTx, companyId, sourceIssueIds);
     },
@@ -5101,7 +5104,7 @@ export function issueService(db: Db) {
         actorAgentId?: string | null;
         actorUserId?: string | null;
       },
-      dbOrTx: any = db,
+      dbOrTx: DbOrTx = db,
     ) => {
       const existing = await dbOrTx
         .select()
@@ -5227,7 +5230,7 @@ export function issueService(db: Db) {
         patch.executionLockedAt = null;
       }
 
-      const runUpdate = async (tx: any) => {
+      const runUpdate = async (tx: DbTransaction) => {
         const defaultCompanyGoal = await getDefaultCompanyGoal(tx, existing.companyId);
         const [currentProjectGoalId, nextProjectGoalId] = await Promise.all([
           getProjectDefaultGoalId(tx, existing.companyId, existing.projectId),
@@ -5410,7 +5413,7 @@ export function issueService(db: Db) {
         return enriched;
       };
 
-      return dbOrTx === db ? db.transaction(runUpdate) : runUpdate(dbOrTx);
+      return dbOrTx === db ? db.transaction(runUpdate) : runUpdate(dbOrTx as DbTransaction);
     },
 
     clearExecutionWorkspaceEnvironmentSelection: async (companyId: string, environmentId: string) => {
@@ -6080,7 +6083,7 @@ export function issueService(db: Db) {
         runId?: string | null;
       },
       options?: {
-        afterTombstone?: (comment: IssueComment, tx: any) => Promise<void>;
+        afterTombstone?: (comment: IssueComment, tx: DbTransaction) => Promise<void>;
       },
     ) => {
       const currentUserRedactionOptions = {
@@ -6130,7 +6133,7 @@ export function issueService(db: Db) {
         sourceTrust?: typeof issueComments.$inferInsert.sourceTrust;
         createdAt?: Date | string | null;
       },
-      dbOrTx: any = db,
+      dbOrTx: DbOrTx = db,
     ) => {
       const issue = await dbOrTx
         .select({ companyId: issues.companyId })

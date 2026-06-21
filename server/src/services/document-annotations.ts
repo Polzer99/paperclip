@@ -40,6 +40,9 @@ type IssueDocumentRow = {
   latestRevisionNumber: number;
 };
 
+type DbTransaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
+type DbOrTx = Db | DbTransaction;
+
 const threadSelect = {
   id: documentAnnotationThreads.id,
   companyId: documentAnnotationThreads.companyId,
@@ -99,7 +102,7 @@ function snapshotFromThread(thread: Pick<DocumentAnnotationThread, "selectedText
 }
 
 export function documentAnnotationService(db: Db) {
-  async function getIssueDocument(issueId: string, key: string, dbOrTx: any = db): Promise<IssueDocumentRow | null> {
+  async function getIssueDocument(issueId: string, key: string, dbOrTx: DbOrTx = db): Promise<IssueDocumentRow | null> {
     return dbOrTx
       .select({
         issueId: issueDocuments.issueId,
@@ -120,7 +123,7 @@ export function documentAnnotationService(db: Db) {
     issueId: string,
     documentKey: string,
     threadId: string,
-    dbOrTx: any = db,
+    dbOrTx: DbOrTx = db,
   ): Promise<DocumentAnnotationThread | null> {
     return dbOrTx
       .select(threadSelect)
@@ -133,7 +136,7 @@ export function documentAnnotationService(db: Db) {
       .then((rows: DocumentAnnotationThread[]) => rows[0] ?? null);
   }
 
-  async function commentsForThreads(threadIds: string[], dbOrTx: any = db): Promise<DocumentAnnotationComment[]> {
+  async function commentsForThreads(threadIds: string[], dbOrTx: DbOrTx = db): Promise<DocumentAnnotationComment[]> {
     if (threadIds.length === 0) return [];
     return dbOrTx
       .select(commentSelect)
@@ -145,7 +148,7 @@ export function documentAnnotationService(db: Db) {
   async function assertLinkedIssueComment(
     issueId: string,
     commentId: string | null | undefined,
-    dbOrTx: any = db,
+    dbOrTx: DbOrTx = db,
   ) {
     if (!commentId) return null;
     const comment = await dbOrTx
@@ -330,9 +333,9 @@ export function documentAnnotationService(db: Db) {
       issueId: string,
       issueCommentId: string,
       actor: ActorInput,
-      dbOrTx: any = db,
+      dbOrTx: DbOrTx = db,
     ) => {
-      const runCleanup = async (tx: any) => {
+      const runCleanup = async (tx: DbTransaction) => {
         const linkedComments: Array<Pick<DocumentAnnotationComment, "id" | "threadId">> = await tx
           .select({
             id: documentAnnotationComments.id,
@@ -388,7 +391,7 @@ export function documentAnnotationService(db: Db) {
         return { deletedCommentIds, resolvedThreadIds: [] };
       };
 
-      return dbOrTx === db ? db.transaction(runCleanup) : runCleanup(dbOrTx);
+      return dbOrTx === db ? db.transaction(runCleanup) : runCleanup(dbOrTx as DbTransaction);
     },
 
     updateThread: async (
